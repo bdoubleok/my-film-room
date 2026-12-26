@@ -30,7 +30,7 @@ Streamlit runs `app.py` on a Python server and reruns the whole script top to bo
 ## How `app.py` Works
 
 1. **Upload**: `st.file_uploader`; calls `st.stop()` if there is no file, the file is empty, or it can't be read
-2. **Cleaning**: coerces `Down`, `Distance`, `Yards Gained` to numbers; blanks become 1, 0, and 0
+2. **Cleaning**: coerces `Down`, `Distance`, `Yards Gained` to numbers; blanks become 1, 0, and 0. Blank `Formation` and `Play Name` cells become "Unknown"
 3. **Success**: `check_success()` adds a `Success` column. Yards gained must be at least:
    - 1st down: 50% of distance
    - 2nd down: 70% of distance
@@ -56,8 +56,6 @@ Column names are case- and space-sensitive.
 
 Present in the current code. Remove entries from this list as they are fixed.
 
-- **Play name and yards are always blank on the play cards.** `itertuples()` renames columns containing spaces to positional names (`_1`, `_4`), not to underscored names, so `getattr(r, "Play_Name", ...)` and `getattr(r, "Yards_Gained", ...)` always fall through to `""`. The code comment claiming otherwise is wrong. Rename the columns before iterating, or use `to_dict("records")`.
-- **A blank `Formation` in any row crashes the filter** if other rows have one: `sorted()` can't compare NaN with strings.
 - **Missing numeric columns raise a raw `KeyError`** instead of a friendly message.
 - **Blank `Twitch_Link` cells are not handled**: the value is NaN, giving a broken link to `nan`.
 - **Missing data skews the stats**: blank distance and yards both become 0, which counts as a success.
@@ -72,7 +70,7 @@ Present in the current code. Remove entries from this list as they are fixed.
 - snake_case for variables and functions; leave CSV column names as they are
 - Treat uploads as untrusted: coerce with `pd.to_numeric(..., errors='coerce')`, handle NaN explicitly, and guard against division by zero
 - For bad input, show `st.error` / `st.warning` / `st.info`, then call `st.stop()`
-- Don't access columns with spaces in their names through `itertuples()` attributes (see Known Issues)
+- Iterate rows with `to_dict("records")`, not `itertuples()`, which replaces column names containing spaces with positional ones (`_1`, `_4`)
 - Design for phones first: few columns, short charts, expanders over wide tables
 - Emojis in UI text are intentional
 

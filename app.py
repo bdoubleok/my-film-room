@@ -38,6 +38,11 @@ df['Down'] = df['Down'].fillna(1).astype(int)
 df['Distance'] = df['Distance'].fillna(0).astype(float)
 df['Yards Gained'] = df['Yards Gained'].fillna(0).astype(float)
 
+# Label blank text cells; a NaN Formation would also break sorting in the filter below
+df['Formation'] = df['Formation'].astype(object).fillna('Unknown').astype(str)
+if 'Play Name' in df.columns:
+    df['Play Name'] = df['Play Name'].astype(object).fillna('Unknown').astype(str)
+
 # 2. Success Logic Formula
 def check_success(row):
     # returns boolean
@@ -111,16 +116,15 @@ def render_link(label: str, url: str):
         # older/newer streamlit may reject unsafe_allow_html param - fall back to plain markdown
         st.markdown(f"[{label}]({url})")
 
-# Displaying the data (use itertuples for slightly better performance)
-for r in filtered_df.itertuples(index=False):
-    formation = getattr(r, "Formation", "")
-    # pandas converts invalid identifier chars (like spaces) to underscores for namedtuple fields
-    play_name = getattr(r, "Play_Name", getattr(r, "Play Name", ""))
-    success_sym = "✅" if getattr(r, "Success", False) else "❌"
-    down = getattr(r, "Down", "")
-    distance = getattr(r, "Distance", "")
-    yards = getattr(r, "Yards_Gained", getattr(r, "Yards Gained", ""))
-    link = getattr(r, "Twitch_Link", "")
+# Displaying the data (dicts keep the original column names; itertuples drops names with spaces)
+for r in filtered_df.to_dict("records"):
+    formation = r["Formation"]
+    play_name = r.get("Play Name", "")
+    success_sym = "✅" if r["Success"] else "❌"
+    down = r["Down"]
+    distance = r["Distance"]
+    yards = r["Yards Gained"]
+    link = r.get("Twitch_Link", "")
     with st.expander(f"{formation} - {play_name} ({success_sym})"):
         st.write(f"**Situation:** {down} & {distance}")
         st.write(f"**Gain:** {yards} yards")
