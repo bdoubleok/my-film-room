@@ -33,10 +33,8 @@ else:
 for col in ['Down', 'Distance', 'Yards Gained']:
     df[col] = pd.to_numeric(df[col], errors='coerce')
 
-# Replace NaNs with safe defaults (you might want to handle differently)
+# Distance and Yards Gained stay NaN when blank, so those plays are left out of the stats
 df['Down'] = df['Down'].fillna(1).astype(int)
-df['Distance'] = df['Distance'].fillna(0).astype(float)
-df['Yards Gained'] = df['Yards Gained'].fillna(0).astype(float)
 
 # Label blank text cells; a NaN Formation would also break sorting in the filter below
 df['Formation'] = df['Formation'].astype(object).fillna('Unknown').astype(str)
@@ -45,26 +43,30 @@ if 'Play Name' in df.columns:
 
 # 2. Success Logic Formula
 def check_success(row):
-    # returns boolean
+    # returns 1.0 (success), 0.0 (failure), or NaN when the play can't be scored
     down = int(row['Down'])
     distance = row['Distance']
     gained = row['Yards Gained']
+    if pd.isna(distance) or pd.isna(gained):
+        return float('nan')
     if down == 1:
-        return gained >= (distance * 0.5)
+        return float(gained >= (distance * 0.5))
     if down == 2:
-        return gained >= (distance * 0.7)
-    return gained >= distance
+        return float(gained >= (distance * 0.7))
+    return float(gained >= distance)
 
 df['Success'] = df.apply(check_success, axis=1)
 
 # 3. Mobile-Friendly Metrics
 col1, col2, col3 = st.columns(3)
-success_rate = (df['Success'].sum() / max(len(df), 1)) * 100
-col1.metric("Overall Success Rate", f"{success_rate:.1f}%")
-col2.metric("Avg Yards / Play", f"{df['Yards Gained'].mean():.1f}")
+# mean() skips NaN, and is itself NaN only when there is nothing to average
+success_rate = df['Success'].mean() * 100
+avg_yards = df['Yards Gained'].mean()
+col1.metric("Overall Success Rate", "N/A" if pd.isna(success_rate) else f"{success_rate:.1f}%")
+col2.metric("Avg Yards / Play", "N/A" if pd.isna(avg_yards) else f"{avg_yards:.1f}")
 
 # Provide a quick best/worst formation snapshot
-formation_stats = df.groupby('Formation')['Success'].mean().sort_values(ascending=False)
+formation_stats = df.groupby('Formation')['Success'].mean().dropna().sort_values(ascending=False)
 if not formation_stats.empty:
     best = formation_stats.index[0]
     worst = formation_stats.index[-1]
@@ -72,11 +74,16 @@ if not formation_stats.empty:
 else:
     col3.metric("Best Formation", "N/A")
 
+unscored = int(df['Success'].isna().sum())
+if unscored:
+    st.caption(f"⚠️ Plays left out of success rates (missing distance or yards): {unscored} of {len(df)}")
+
 # 4. Scheme Analysis (Charts)
 st.subheader("Scheme Efficiency by Formation")
 form_success = (
     df.groupby('Formation')['Success']
     .mean()
+    .dropna()
     .reset_index()
     .rename(columns={'Success': 'SuccessPct'})
 )
@@ -120,12 +127,13 @@ def render_link(label: str, url: str):
 for r in filtered_df.to_dict("records"):
     formation = r["Formation"]
     play_name = r.get("Play Name", "")
-    success_sym = "✅" if r["Success"] else "❌"
+    # NaN is truthy, so check for unscored plays first
+    success_sym = "❔" if pd.isna(r["Success"]) else "✅" if r["Success"] else "❌"
     down = r["Down"]
-    distance = r["Distance"]
-    yards = r["Yards Gained"]
+    distance = "?" if pd.isna(r["Distance"]) else f"{r['Distance']:g}"
+    gain = "Unknown" if pd.isna(r["Yards Gained"]) else f"{r['Yards Gained']:g} yards"
     link = r.get("Twitch_Link", "")
     with st.expander(f"{formation} - {play_name} ({success_sym})"):
         st.write(f"**Situation:** {down} & {distance}")
-        st.write(f"**Gain:** {yards} yards")
+        st.write(f"**Gain:** {gain}")
         render_link("Watch Clip", link)

@@ -30,8 +30,8 @@ Streamlit runs `app.py` on a Python server and reruns the whole script top to bo
 ## How `app.py` Works
 
 1. **Upload**: `st.file_uploader`; calls `st.stop()` if there is no file, the file is empty, or it can't be read
-2. **Cleaning**: coerces `Down`, `Distance`, `Yards Gained` to numbers; blanks become 1, 0, and 0. Blank `Formation` and `Play Name` cells become "Unknown"
-3. **Success**: `check_success()` adds a `Success` column. Yards gained must be at least:
+2. **Cleaning**: coerces `Down`, `Distance`, `Yards Gained` to numbers. Blank `Down` becomes 1; blank `Distance` and `Yards Gained` stay NaN. Blank `Formation` and `Play Name` cells become "Unknown"
+3. **Success**: `check_success()` adds a `Success` column: 1.0, 0.0, or NaN if distance or yards is missing. NaN plays are left out of success rates, counted in a caption, and shown as ❔ on their card. `NaN` is truthy, so test with `pd.isna()` first. For a success, yards gained must be at least:
    - 1st down: 50% of distance
    - 2nd down: 70% of distance
    - 3rd/4th down: 100% of distance
@@ -58,7 +58,7 @@ Present in the current code. Remove entries from this list as they are fixed.
 
 - **Missing numeric columns raise a raw `KeyError`** instead of a friendly message.
 - **Blank `Twitch_Link` cells are not handled**: the value is NaN, giving a broken link to `nan`.
-- **Missing data skews the stats**: blank distance and yards both become 0, which counts as a success.
+- **Blank `Down` is scored as 1st down**, the easiest threshold, which can inflate success rates.
 - **`use_container_width` is deprecated** in `st.plotly_chart`; current Streamlit asks for `width='stretch'`. Dependencies are unpinned, so a future release may break this call.
 - `render_link()` inserts CSV values into HTML with `unsafe_allow_html=True` in its fallback path without escaping them.
 - `worst` is computed in the metrics section but never displayed.
