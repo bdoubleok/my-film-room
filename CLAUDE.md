@@ -2,27 +2,21 @@
 
 ## Project Overview
 
-**my-film-room** is a mobile-friendly Streamlit web application for analyzing college football and Madden NFL film room plays. Users upload a CSV of play data and get interactive dashboards showing success rates, scheme efficiency by formation, and play-by-play video review with clip links.
+**my-film-room** ("Scheme Lab: Film Review") is a mobile-friendly Streamlit app for reviewing college football / Madden plays. The user uploads a CSV of play data and gets success-rate metrics, a chart of efficiency by formation, and play-by-play cards with video clip links.
 
-## Tech Stack
-
-- **Python 3** (single-file app)
-- **Streamlit** — UI framework (handles page layout, widgets, state)
-- **Pandas** — CSV parsing and data manipulation
-- **Plotly Express** — interactive bar charts
+The CSV comes from a separate Google Colab script that is **not in this repository**. The app's error messages refer to it. Changing the expected column names here also means changing that script, so check with the user first.
 
 ## Repository Structure
 
 ```
-my-film-room/
-├── app.py              # Entire application (single file, ~127 lines)
-├── requirements.txt    # Python dependencies (streamlit, pandas, plotly)
-├── stats.csv           # Placeholder data file
-├── README.md           # Project readme
-└── CLAUDE.md           # This file
+app.py              # The entire application
+requirements.txt    # streamlit, pandas, plotly (unpinned)
+stats.csv           # Placeholder containing only a newline; never read by app.py
+README.md           # Title only
+CLAUDE.md           # This file
 ```
 
-This is a flat, single-file project. All application logic lives in `app.py`.
+There are no tests, linter config, CI, `.gitignore`, database, or environment variables.
 
 ## Running the App
 
@@ -31,56 +25,67 @@ pip install -r requirements.txt
 streamlit run app.py
 ```
 
-No environment variables, database, or external services are required. The app runs entirely in-browser with data uploaded per session.
+Streamlit runs `app.py` on a Python server and reruns the whole script top to bottom on every interaction. Uploaded data is held in memory for the session and never saved.
 
-## How the App Works
+## How `app.py` Works
 
-1. **CSV Upload** — User uploads a `stats.csv` via `st.file_uploader`
-2. **Data Cleaning** — Numeric columns (`Down`, `Distance`, `Yards Gained`) are coerced to proper types; NaN values are filled with safe defaults
-3. **Success Calculation** — `check_success()` determines play success based on down:
-   - 1st down: gained >= 50% of distance
-   - 2nd down: gained >= 70% of distance
-   - 3rd/4th down: gained >= 100% of distance
-4. **Dashboard Metrics** — Overall success rate, average yards/play, best formation
-5. **Formation Chart** — Plotly bar chart of success % by formation
-6. **Play-by-Play** — Expandable cards filtered by formation, each showing situation, yards gained, and a video clip link
+1. **Upload**: `st.file_uploader`; calls `st.stop()` if there is no file, the file is empty, or it can't be read
+2. **Cleaning**: coerces `Down`, `Distance`, `Yards Gained` to numbers; blanks become 1, 0, and 0
+3. **Success**: `check_success()` adds a `Success` column. Yards gained must be at least:
+   - 1st down: 50% of distance
+   - 2nd down: 70% of distance
+   - 3rd/4th down: 100% of distance
+4. **Metrics**: overall success rate, average yards per play, best formation
+5. **Chart**: Plotly bar chart of success % by formation
+6. **Film table**: formation filter, then one expander per play with situation, gain, and clip link
 
-## Expected CSV Schema
+## CSV Schema
 
-The uploaded CSV must contain these columns:
+Column names are case- and space-sensitive.
 
-| Column | Type | Description |
-|--------|------|-------------|
-| `Formation` | string | Football formation (e.g., "Gun Bunch", "I-Form Pro") |
-| `Play Name` | string | Play description (e.g., "Verticals", "Crossers") |
-| `Down` | integer | Down number (1-4) |
-| `Distance` | numeric | Yards to gain |
-| `Yards Gained` | numeric | Actual yards gained on the play |
-| `Twitch_Link` | string | URL to video clip of the play |
+| Column | Type | If the column is missing |
+|--------|------|--------------------------|
+| `Formation` | string, e.g. "Gun Bunch" | App crashes |
+| `Play Name` | string, e.g. "Verticals" | Name is blank |
+| `Down` | integer 1-4 | App crashes |
+| `Distance` | number | App crashes |
+| `Yards Gained` | number | App crashes |
+| `Twitch_Link` | URL (note the underscore) | Link is empty |
 
-## Code Conventions
+## Known Issues
 
-- **Naming**: snake_case for variables and functions; CSV column names are Title Case with spaces
-- **Defensive data handling**: Always use `pd.to_numeric(..., errors='coerce')` and `.fillna()` when processing user-uploaded data
-- **Safe division**: Use `max(len(df), 1)` to prevent division by zero
-- **Streamlit version compatibility**: The `render_link()` function tries `st.link_button()` first, then falls back to HTML markdown, then plain markdown for older Streamlit versions
-- **Column access via itertuples**: Use `getattr(r, "Col_Name", getattr(r, "Col Name", ""))` to handle pandas namedtuple field name normalization (spaces become underscores)
-- **Page config first**: `st.set_page_config()` must be called before any other Streamlit UI calls
+Present in the current code. Remove entries from this list as they are fixed.
 
-## Key Architecture Decisions
+- **Play name and yards are always blank on the play cards.** `itertuples()` renames columns containing spaces to positional names (`_1`, `_4`), not to underscored names, so `getattr(r, "Play_Name", ...)` and `getattr(r, "Yards_Gained", ...)` always fall through to `""`. The code comment claiming otherwise is wrong. Rename the columns before iterating, or use `to_dict("records")`.
+- **A blank `Formation` in any row crashes the filter** if other rows have one: `sorted()` can't compare NaN with strings.
+- **Missing numeric columns raise a raw `KeyError`** instead of a friendly message.
+- **Blank `Twitch_Link` cells are not handled**: the value is NaN, giving a broken link to `nan`.
+- **Missing data skews the stats**: blank distance and yards both become 0, which counts as a success.
+- **`use_container_width` is deprecated** in `st.plotly_chart`; current Streamlit asks for `width='stretch'`. Dependencies are unpinned, so a future release may break this call.
+- `render_link()` inserts CSV values into HTML with `unsafe_allow_html=True` in its fallback path without escaping them.
+- `worst` is computed in the metrics section but never displayed.
 
-- **No database** — All data is session-scoped via CSV upload; no persistent storage
-- **No backend API** — Streamlit handles both frontend and data processing
-- **Single-file design** — Intentionally kept simple; all logic in `app.py`
-- **No testing infrastructure** — No test framework or test files currently exist
-- **No CI/CD** — No GitHub Actions, pre-commit hooks, or automated pipelines
-- **Unpinned dependencies** — `requirements.txt` lists packages without version constraints
+## Conventions
 
-## Development Guidelines
+- Keep everything in `app.py` unless complexity clearly calls for splitting it
+- `st.set_page_config()` must stay the first Streamlit call
+- snake_case for variables and functions; leave CSV column names as they are
+- Treat uploads as untrusted: coerce with `pd.to_numeric(..., errors='coerce')`, handle NaN explicitly, and guard against division by zero
+- For bad input, show `st.error` / `st.warning` / `st.info`, then call `st.stop()`
+- Don't access columns with spaces in their names through `itertuples()` attributes (see Known Issues)
+- Design for phones first: few columns, short charts, expanders over wide tables
+- Emojis in UI text are intentional
 
-- Keep the single-file architecture unless complexity demands splitting
-- `st.set_page_config()` must remain as the first Streamlit call in the file
-- Preserve the defensive data handling patterns (type coercion, NaN filling, safe division)
-- Maintain backward compatibility with older Streamlit versions in `render_link()`
-- Use `st.stop()` to halt execution early when data is missing or invalid
-- Emojis are used intentionally in the UI for visual feedback (success/failure indicators, warnings)
+## Verifying Changes
+
+With no test suite, run the app and upload a small CSV. The committed `stats.csv` has no data, so use something like:
+
+```csv
+Formation,Play Name,Down,Distance,Yards Gained,Twitch_Link
+Gun Bunch,Verticals,1,10,5,https://example.com/a
+I-Form Pro,Stretch,3,4,2,https://example.com/b
+```
+
+Expected: 50.0% success rate, 3.5 average yards, best formation Gun Bunch, no exceptions. Also try blank cells and a missing column.
+
+For a scripted check, use `streamlit.testing.v1.AppTest` with `streamlit.file_uploader` patched to return a `BytesIO`.
